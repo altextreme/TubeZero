@@ -40,6 +40,12 @@ Upstream Playlet's README is kept at [docs/PLAYLET-README.md](docs/PLAYLET-READM
 The full list is in [docs/CHANGELOG-YOURTUBE.md](docs/CHANGELOG-YOURTUBE.md). The roadmap and status are in
 [docs/PLAN.md](docs/PLAN.md), and the visual spec is in [docs/UI-SPEC.md](docs/UI-SPEC.md).
 
+## Android TV (early preview)
+
+`android-tv/` holds a native Android TV port in Kotlin (Compose for TV, Media3, NewPipeExtractor). So far it
+has search, playback up to 1080p and SponsorBlock auto-skip. CI publishes the APK as the `android-tv-canary`
+release. Setup, signing and what's missing are in [android-tv/README.md](android-tv/README.md).
+
 ## Build and install (sideload)
 
 Requirements: Node 22, ImageMagick (only to regenerate assets), and a Roku in

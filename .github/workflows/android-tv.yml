@@ -1,0 +1,123 @@
+name: Android TV APK
+
+# Builds the Android TV app in android-tv/ and publishes the APK as a GitHub release:
+# - every push that touches android-tv/ replaces the rolling "android-tv-canary" prerelease;
+# - pushing a tag like android-tv-v0.1.0 publishes a versioned release.
+on:
+  push:
+    branches: ["**"]
+    tags: ["android-tv-v*"]
+    paths: ["android-tv/**", ".github/workflows/android-tv.yml"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-tv
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Use Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android SDK 36
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Version
+        id: version
+        run: |
+          base=$(cat VERSION)
+          if [[ "$GITHUB_REF" == refs/tags/android-tv-v* ]]; then
+            name="${GITHUB_REF#refs/tags/android-tv-v}"
+          else
+            name="$base-canary.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}"
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "TUBEZERO_VERSION_NAME=$name" >> "$GITHUB_ENV"
+          echo "TUBEZERO_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      # Optional: a stable signing key lets new APKs install over old ones. Without these
+      # secrets the APK is signed with this run's debug key, so each install needs an
+      # uninstall first. See android-tv/README.md.
+      - name: Decode signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_TV_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TV_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_TV_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_TV_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "TUBEZERO_KEYSTORE=$RUNNER_TEMP/release.jks"
+              echo "TUBEZERO_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "TUBEZERO_KEY_ALIAS=$KEY_ALIAS"
+              echo "TUBEZERO_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_TV_KEYSTORE_BASE64 is not set; signing with a throwaway debug key."
+          fi
+
+      - name: Lint and build
+        run: ./gradlew --no-daemon lintRelease assembleRelease
+
+      - name: Name the APK
+        id: apk
+        run: |
+          apk="TubeZero-TV-${{ steps.version.outputs.name }}.apk"
+          apk="${apk//+/-}"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          echo "path=android-tv/$apk" >> "$GITHUB_OUTPUT"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tubezero-tv-apk
+          path: ${{ steps.apk.outputs.path }}
+          if-no-files-found: error
+
+      - name: Publish canary prerelease
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-tv-canary --yes --cleanup-tag || true
+          cat > notes.md <<NOTES
+          Android TV build ${{ steps.version.outputs.name }} from \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA::7}.
+
+          Early preview: search and playback with SponsorBlock auto-skip. Sideload it with adb or the
+          Downloader app; see [android-tv/README.md](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/android-tv/README.md).
+          NOTES
+          gh release create android-tv-canary "${{ steps.apk.outputs.path }}" \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "TubeZero for Android TV (canary)" --notes-file notes.md
+
+      - name: Publish versioned release
+        if: ${{ startsWith(github.ref, 'refs/tags/android-tv-v') }}
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "${{ steps.apk.outputs.path }}" \
+            --prerelease --title "TubeZero for Android TV ${{ steps.version.outputs.name }}" \
+            --notes "Android TV build ${{ steps.version.outputs.name }}. See android-tv/README.md for install steps."
