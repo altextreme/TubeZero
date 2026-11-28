@@ -108,7 +108,10 @@ jobs:
           Early preview: search and playback with SponsorBlock auto-skip. Sideload it with adb or the
           Downloader app; see [android-tv/README.md](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/android-tv/README.md).
           NOTES
-          gh release create android-tv-canary "${{ steps.apk.outputs.path }}" \
+          # A copy under a fixed name gives testers one URL (or Downloader code) that always
+          # fetches the newest build.
+          cp "${{ steps.apk.outputs.path }}" android-tv/TubeZero-TV.apk
+          gh release create android-tv-canary "${{ steps.apk.outputs.path }}" android-tv/TubeZero-TV.apk \
             --target "$GITHUB_SHA" --prerelease \
             --title "TubeZero for Android TV (canary)" --notes-file notes.md
 

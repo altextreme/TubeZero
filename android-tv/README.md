@@ -25,7 +25,9 @@ in `app/build.gradle.kts` to its latest release.
 
 ## Install (sideload)
 
-Download `TubeZero-TV-*.apk` from the repo's Releases page (`android-tv-canary` is the latest build). Then:
+Download `TubeZero-TV-*.apk` from the repo's Releases page (`android-tv-canary` is the latest build). The newest
+canary is always at https://github.com/altextreme/TubeZero/releases/download/android-tv-canary/TubeZero-TV.apk,
+which is the URL to give testers or turn into a Downloader code. Then:
 
 - **adb:** turn on Developer options and USB/network debugging on the TV, then
   `adb connect <tv-ip>` and `adb install -r TubeZero-TV-*.apk`.
